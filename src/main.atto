@@ -1,0 +1,42 @@
+// Integer fixed-point virtual robot; one unit per tick, no physical I/O.
+define class Robot as
+  let int position = 0;
+  let int tick = 0;
+  let int sequence = 0;
+  let int observed = 0;
+  pub step(mut self Robot)(int velocity): bool {
+    if self.tick >= 8 || velocity < -2 || velocity > 2; do return false; fi
+    val next = self.position+velocity;
+    if next < 0 || next > 10; do return false; fi
+    self.position = next;
+    self.tick = self.tick+1;
+    return true;
+  }
+  pub sample(mut self Robot)(int serial,int measured): bool {
+    if serial <= self.sequence || serial > self.tick || measured < 0 || measured > 10; do return false; fi
+    self.sequence = serial;
+    self.observed = measured;
+    return true;
+  }
+  pub fnc pose(): int { return self.position; }
+  pub fnc now(): int { return self.tick; }
+  pub fnc error(): int { return self.position-self.observed; }
+end
+fnc check(bool ok,String scenario): void {
+  if !ok; do rt fail(scenario); fi
+}
+fnc exercise(): void {
+  let mut Robot r = new Robot();
+  check(!r.step(-1) && r.now() == 0, "boundary rejection atomic");
+  check(r.step(2) && r.step(2) && r.pose() == 4 && r.now() == 2, "exact constant velocity integration");
+  check(r.sample(2,3) && r.error() == 1, "sensor discrepancy");
+  check(!r.sample(1,4) && !r.sample(2,4) && !r.sample(3,4) && r.error() == 1, "stale duplicate future samples");
+  check(!r.step(3) && r.now() == 2, "velocity bound");
+  check(r.step(2) && r.step(2) && r.step(2) && r.pose() == 10, "workspace upper bound");
+  check(!r.step(1) && r.now() == 5, "out of arena rejected");
+  check(r.step(0) && r.step(0) && r.step(0) && !r.step(0) && r.now() == 8, "bounded loop");
+}
+pub fnc main(): void {
+  exercise();
+  stdio.stdout.println("PASS robotics-simulation");
+}
